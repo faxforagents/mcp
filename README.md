@@ -268,8 +268,9 @@ then says the order is `refunding`, `refunded` or `canceled`, and what was charg
 
 ## Prices
 
-Price card launch-v3 is effective from 2026-11-12. $0.039 per page sent, $0.019 per page received.
-$2 per number per month, $19 per month for the Agent workspace. With a test key, every page costs 0.
+Price card launch-v4 is effective from 2026-11-27. $0.039 per page sent, $0.019 per page received.
+$2 per number per month, $19 per month for the Agent workspace. Numbers in Germany, Sweden and the United
+Kingdom are $2 a month too. A page received on them costs $0.025 in Germany and Sweden and $0.023 in the UK. With a test key, every page costs 0.
 `get_fax_capabilities` returns the card in force. One fax by card has its own price: the order names
 it in `amount_micro`, and the [pricing page](https://faxforagents.com/pricing/) lists it.
 
@@ -298,7 +299,7 @@ A refusal from the REST API names the tool's argument, as the hosted server's do
 This holds in `details.field`, `details.fields`, the `loc` of a validation error and a message that starts with the field. `test/argument-names.mjs` checks it.
 Protocol errors, such as a non-object arguments container, remain JSON-RPC errors.
 Tests use hosted responses recorded on 2026-11-02 and a local fake REST API. They need no hosted credentials.
-The tool snapshot is the hosted server's `tools/list` of 2026-11-18 at API 1.21.12. Normal tests never contact the hosted server.
+The tool snapshot is the hosted server's `tools/list` of 2026-11-28 at API 1.22.0. Normal tests never contact the hosted server.
 `test/hosted-unknown-arguments.json` holds what the hosted source answers for 20 calls with unknown arguments. `test/validation.mjs` compares each one.
 The server does not start when a handler's inputs differ from the tool list. `test/inputs.mjs` calls every listed input over stdio. A wrong type has to be refused and the listed example accepted. An argument a tool does not list has to be refused by name.
 To import definitions before deployment, run the following with the product checkout's Python environment.

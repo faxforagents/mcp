@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.10 (2026-11-28)
+
+The stdio server follows the hosted server at API 1.22.0.
+`get_fax_balance` can now return `available_micro` as null, as the API does. The output schema allowed only a number, so that answer failed validation.
+The README states price card launch-v4 of 2026-11-27, with the numbers in Germany, Sweden and the United Kingdom.
+The tool definitions and their input schemas did not change.
+
 ## 0.5.9 (2026-11-18)
 
 The server drops the trailing slashes of the API base URL and of the dashboard URL with a scan instead of the regex `/\/+$/`.

@@ -1553,8 +1553,15 @@
           "additionalProperties": false,
           "properties": {
             "available_micro": {
-              "title": "Available Micro",
-              "type": "integer"
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Available Micro"
             },
             "currency": {
               "title": "Currency",
