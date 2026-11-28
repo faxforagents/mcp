@@ -3879,8 +3879,15 @@
                 "type": "string"
               },
               "available_micro": {
-                "title": "Available Micro",
-                "type": "integer"
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Available Micro"
               },
               "held_micro": {
                 "title": "Held Micro",
@@ -7753,5 +7760,5 @@
       }
     }
   ],
-  "version": "0.5.9"
+  "version": "0.5.10"
 }
