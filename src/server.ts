@@ -25,7 +25,7 @@ import {
 } from "./api.js";
 import { GUIDE_TEXT, SECTIONS, section } from "./guide.js";
 import { outputSchema } from "./output-schema.js";
-import { shapeAs, shapeData, shapeDetails } from "./output-shape.js";
+import { shapeAs, shapeData, shapeDetails, usdString } from "./output-shape.js";
 import { VERSION } from "./version.js";
 import { toolDispatch } from "./tool-dispatch.js";
 
@@ -167,11 +167,7 @@ function refusal(exc: ApiRefusal, renamed: Renamed = {}): Payload {
       "An agent cannot do this. A person with the right scope does it in the dashboard.",
     step_up_required:
       "The person has to confirm their identity again (passkey) before deciding.",
-    insufficient_balance:
-      `The wallet does not cover this fax (available ${String(d.available_micro)} micro, needed ` +
-      `${String(d.needed_micro)}). A human tops up; an agent cannot.` +
-      topUpPointer(d.top_up_url) +
-      cardPointer(d.one_time_offer),
+    insufficient_balance: walletShort(d),
     dispute_open:
       "Live sends are paused while a card dispute on this account is open. A person settles the " +
       "dispute with support. An agent cannot. Test keys keep working.",
@@ -193,53 +189,70 @@ function refusal(exc: ApiRefusal, renamed: Renamed = {}): Payload {
     rate_limited: `Rate limit reached. Retry in about ${exc.retryAfter ?? "a few"} seconds with the same idempotency_key.`,
     sandbox_only: "This works with a test key only (ffa_test_...).",
   };
+  let kept = details;
+  if (exc.code === "insufficient_balance" && d.environment === "test" && details && typeof details === "object" && !Array.isArray(details)) {
+    // test credit cannot be bought: the API names its billing page, the agent gets no link (hosted, 2026-12-15)
+    kept = Object.fromEntries(Object.entries(details as Json).filter(([k]) => k !== "top_up_url"));
+  }
   return {
     text: Object.hasOwn(remedies, exc.code)
       ? remedies[exc.code]!
       : argumentMessage(exc.message, exc.details, renamed),
     ok: false,
     errorCode: exc.code,
-    details,
+    details: kept,
     isError: HARD_REFUSALS.has(exc.code),
   };
 }
 
 /** What to do about the argument a 404 names in `details.field`, which is already the tool's name for it
  * (see `REST_FIELDS`). A call with two ids (quote_fax takes a document and a sender) says which one was
- * not found (the hosted `NOT_FOUND_FIELDS`). */
+ * not found. An id belongs to the account and mode (test or live) of the credential that made it, so the
+ * answer says which connection to use (the hosted `NOT_FOUND_FIELDS`, API 1.24.0). */
 const NOT_FOUND_FIELDS: Record<string, string> = {
   document_id:
-    "document_id is not a document of your organization, or it was deleted. Prepare the document " +
-    "again with prepare_fax.",
+    "document_id is not a document of your organization in this mode (test or live), or it was " +
+    "deleted. If you have more than one Fax for Agents connection, use the one that ran prepare_fax. " +
+    "Otherwise prepare the document again with prepare_fax.",
   from_number:
     "from_number is not a fax number of your organization. Leave from_number out to send from the " +
     "shared pool.",
+  quote_id:
+    "quote_id is not a quote of the account and mode (test or live) this key or connection uses. A " +
+    "quote works only in the account and mode that made it. If you have more than one Fax for " +
+    "Agents connection, use the one that ran quote_fax. They can be different accounts, so ask the " +
+    "person before you quote again on another one. With one connection, call quote_fax again.",
+  approval_id:
+    "approval_id is not an approval of the account and mode (test or live) this key or connection " +
+    "uses. Send with the connection that ran quote_fax and request_human_review, and the approval_id " +
+    "that get_review_status returned there.",
 };
+
+/** A 404 that names no argument, or one without its own entry above (the hosted `NOT_FOUND_ANY`). */
+const NOT_FOUND_ANY =
+  "No such id in your organization, or it was deleted. An id made in another account, or in the other " +
+  "mode (test or live), is not found here.";
 
 function notFoundRemedy(field: unknown): string {
   const name = String(field);
-  return Object.hasOwn(NOT_FOUND_FIELDS, name)
-    ? NOT_FOUND_FIELDS[name]!
-    : "No such id in your organization, or it was deleted.";
+  return Object.hasOwn(NOT_FOUND_FIELDS, name) ? NOT_FOUND_FIELDS[name]! : NOT_FOUND_ANY;
 }
 
-/** Integer micro-USD as a dollar figure for prose. The data keeps the integer (the hosted `dollars`). */
-const usd = (micro: unknown) => `$${(Number(micro) / 1_000_000).toFixed(2)}`;
+/** Integer micro-USD as the dollar figure prose leads with: the exact amount the `*_usd` field holds, so
+ * 39000 reads $0.039. Integers only, no rounding. The data keeps the integer beside it (the hosted
+ * `dollars`). */
+export const dollars = (micro: unknown) => `$${usdString(Number(micro))}`;
 
-/** Integer micro-USD as the price of one fax with three decimals, so 39000 reads $0.039. It rounds half up
- * in integers only (the hosted `fax_price`). */
-export function faxPrice(micro: number): string {
-  const units = Math.floor((Math.abs(Math.trunc(micro)) + 500) / 1000);
-  const whole = String(Math.floor(units / 1000)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return `${micro < 0 ? "-" : ""}$${whole}.${String(units % 1000).padStart(3, "0")}`;
-}
+/** An amount as prose says it: dollars first, then the integer an agent finds in the data (the hosted
+ * `money`). */
+export const money = (micro: unknown) => `${dollars(micro)} (${Math.trunc(Number(micro))} micro)`;
 
 /** What a test quote would cost with a live key (`live_amount_micro`). Nothing for a live quote, whose
  * amount is the live price, or when the server does not know it (the hosted `live_price_note`). */
 export function livePriceNote(quote: Json): string {
   const live = quote.live_amount_micro;
   if (quote.environment !== "test" || typeof live !== "number" || !Number.isInteger(live)) return "";
-  return ` Live, this fax would cost ${live} micro (${faxPrice(live)}).`;
+  return ` Live, this fax would cost ${money(live)}.`;
 }
 
 /** The sentence a wallet refusal gains when the server says this exact send can be paid by card instead
@@ -250,16 +263,41 @@ function cardPointer(offer: unknown): string {
   if (o.amount_micro === null || o.amount_micro === undefined) return "";
   const approval = o.approval_id ? ` and approval_id=${String(o.approval_id)}` : "";
   return (
-    ` Or a person can pay for this one fax by card, ${usd(o.amount_micro)} for ` +
+    ` Or a person can pay for this one fax by card, ${dollars(o.amount_micro)} for ` +
     `${String(o.document_pages)} page(s). Call request_card_payment with this quote_id${approval} ` +
     "and give them the link it returns."
   );
 }
 
-/** Where a person funds the wallet, when the API names the page (the hosted `top_up_pointer`). */
+/** Where a person funds the live wallet, when the API names the page. Never said in test: test credit
+ * cannot be bought, see `TEST_CREDIT` (the hosted `top_up_pointer`). */
 function topUpPointer(url: unknown): string {
   if (typeof url !== "string" || !/^https?:\/\//.test(url)) return "";
   return ` Give the person this link to add funds: ${url}`;
+}
+
+/** What an answer about the test wallet says instead of a top-up link. Top-ups pay into the live wallet
+ * only, and a test send is free (the hosted `TEST_CREDIT`, API 1.24.24). */
+export const TEST_CREDIT =
+  "Test credit cannot be bought, so there is no link to add funds. Sending for real takes a live key " +
+  "or a live connection (get_guide section going_live).";
+
+/** The remedy of `insufficient_balance`: what was needed, then who can fix it. In test nobody can buy
+ * credit, so the answer names no top-up page. Live, a person tops up at the page the API names, or pays
+ * for this one fax by card when the API offers that. An extraction's refusal carries `pages` (the hosted
+ * `wallet_short`). */
+export function walletShort(d: Json): string {
+  const what = Object.hasOwn(d, "pages") ? "this extraction" : "this fax";
+  const isInt = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v);
+  const needed = isInt(d.needed_micro) ? ` It needs ${money(d.needed_micro)}.` : "";
+  if (d.environment === "test") return `The test wallet does not cover ${what}.${needed} ${TEST_CREDIT}`;
+  // a key bound to a project is never told the wallet's figure
+  const has = isInt(d.available_micro) ? ` The wallet has ${money(d.available_micro)}.` : "";
+  return (
+    `The wallet does not cover ${what}.${needed}${has} A human tops up. An agent cannot.` +
+    topUpPointer(d.top_up_url) +
+    cardPointer(d.one_time_offer)
+  );
 }
 
 /** A caller id as a carrier can deliver it: digits with an optional plus. Anything else a sender put in
@@ -330,11 +368,11 @@ function payLinkNote(order: Json): string {
  * tool uses for it. Never delivered without the job's evidence (the hosted `describe_order`). */
 export function describeOrder(order: Json, job: Json | null): string {
   const status = String(order.status);
-  let text = `Card payment order ${String(order.id)} (${usd(order.amount_micro ?? 0)}): `;
+  let text = `Card payment order ${String(order.id)} (${dollars(order.amount_micro ?? 0)}): `;
   text += ORDER_MESSAGES[status] ?? status;
   if (ORDER_REACHED_CAPTURE.has(status)) {
-    text += ` Charged: ${usd(order.captured_micro ?? 0)}.`;
-    if (Number(order.refunded_micro ?? 0) > 0) text += ` Refunded: ${usd(order.refunded_micro)}.`;
+    text += ` Charged: ${dollars(order.captured_micro ?? 0)}.`;
+    if (Number(order.refunded_micro ?? 0) > 0) text += ` Refunded: ${dollars(order.refunded_micro ?? 0)}.`;
   }
   if (order.failure_code && ["released_hold", "expired", "refused", "settle_failed"].includes(status))
     text += ` Reason: ${String(order.failure_code)}.`;
@@ -385,14 +423,80 @@ export const APP_URL = "https://app.faxforagents.com";
 /** The states after which a fax has a receipt in the dashboard (the hosted `ENDED`). */
 const ENDED = new Set(["delivered", "partial", "failed", "unknown"]);
 
+/** The dashboard page of a fax's receipt, where a signed-in person reads it and downloads its PDF (the
+ * hosted `receipt_link`). */
+function receiptLink(appUrl: string, faxId: string): string {
+  return `${trimTrailingSlashes(appUrl)}/app/faxes/${faxId}#receipt`;
+}
+
 /** A fax job as an agent sees it, the output model `FaxJob` (the hosted `fax_out`). The evidence comes
  * without the carrier's raw payload, call ids or signature material. A one-time order's card and payer
  * stay out. Once the fax ended, `receipt_url` is the dashboard page of its receipt. */
 export function faxOut(job: Json, appUrl: string = APP_URL): Json {
   const shaped = shapeAs("FaxJob", job);
-  if (ENDED.has(String(job.state)) && job.id)
-    shaped.receipt_url = `${trimTrailingSlashes(appUrl)}/app/faxes/${String(job.id)}#receipt`;
+  if (ENDED.has(String(job.state)) && job.id) shaped.receipt_url = receiptLink(appUrl, String(job.id));
   return shaped;
+}
+
+/** What get_fax_status adds once a fax has ended: receipt_url is a dashboard page an agent cannot open,
+ * get_fax_receipt reads the same receipt as data (the hosted `RECEIPT_POINTER`, API 1.24.24). */
+const RECEIPT_POINTER =
+  " get_fax_receipt returns its receipt as data. receipt_url is the same receipt for a person, in the " +
+  "dashboard with the PDF.";
+
+/** The receipt as an agent sees it, the output model `Receipt`: the REST receipt cut to the declared keys,
+ * with the job's environment and the dashboard page of the receipt. The carrier's reference and name, the
+ * hash of the transmitted file and the seller's mail address stay on REST (the hosted `receipt_out`). */
+function receiptOut(receipt: Json, job: Json, appUrl: string): Json {
+  const shaped = shapeAs("Receipt", receipt);
+  shaped.environment = job.environment ?? null;
+  shaped.receipt_url = receiptLink(appUrl, String(receipt.fax_job_id));
+  return shaped;
+}
+
+/** The `untrusted` paths of one or more evidence objects under `prefix`: the prefix and, named one by one
+ * in sorted order, every key that holds a string the carrier reported (the hosted `evidence_paths`). */
+function evidencePathsOf(prefix: string, ...objects: unknown[]): string[] {
+  const keys = new Set<string>();
+  for (const e of objects) {
+    if (!e || typeof e !== "object" || Array.isArray(e)) continue;
+    for (const [k, v] of Object.entries(e as Json)) if (typeof v === "string") keys.add(k);
+  }
+  return [prefix, ...[...keys].sort().map((k) => `${prefix}.${k}`)];
+}
+
+/** The `untrusted` paths of a receipt: the sender name when set, and every string of the carrier's
+ * evidence, on the receipt and on each attempt (the hosted `receipt_paths`). */
+function receiptPaths(receipt: Json): string[] {
+  const paths = receipt.sender_name ? ["receipt.sender_name"] : [];
+  if (receipt.evidence !== null && receipt.evidence !== undefined)
+    paths.push(...evidencePathsOf("receipt.evidence", receipt.evidence));
+  const evidence = ((receipt.attempts as Json[] | undefined) ?? [])
+    .map((a) => a.evidence)
+    .filter((e) => e !== null && e !== undefined);
+  if (evidence.length) paths.push(...evidencePathsOf("receipt.attempts[].evidence", ...evidence));
+  return paths;
+}
+
+/** The money sentence of a receipt. A fax paid by card states the card's figures (`one_time`): the wallet
+ * columns of such a job say nothing about the card. Never a charge the payment provider did not confirm
+ * (the hosted `describe_charge`). */
+export function describeCharge(receipt: Json, test: boolean): string {
+  const order = receipt.one_time;
+  if (order && typeof order === "object" && !Array.isArray(order)) {
+    const o = order as Json;
+    const status = String(o.status);
+    // the order's own words: held, being charged, released with nothing charged
+    if (!ORDER_REACHED_CAPTURE.has(status)) return ` Paid by card: ${ORDER_MESSAGES[status] ?? status}`;
+    let text = ` Paid by card: ${money(o.captured_micro || 0)} charged.`;
+    const refunded = o.refunded_micro;
+    if (typeof refunded === "number" && Number.isInteger(refunded) && refunded > 0) text += ` ${money(refunded)} refunded.`;
+    return text;
+  }
+  const captured = Math.trunc(Number(receipt.captured_micro || 0));
+  if (test && captured === 0) return " Nothing was charged: a test fax is free.";
+  const credit = test ? " in test credit" : "";
+  return ` Charged ${money(captured)}${credit} of the ${dollars(receipt.amount_micro || 0)} quoted.`;
 }
 
 /** One delivery attempt as an agent sees it, the output model `Attempt`: its number, status, pages, reason
@@ -540,13 +644,14 @@ export function describeJob(job: Json): string {
 
 /** One sentence about the carrier's evidence once a fax is delivered or partial: the counts and who
  * reported them. Never a string the carrier wrote (station id, status text), which stays in the data under
- * untrusted, and never the carrier's call id (the hosted `describe_evidence`). */
+ * untrusted, never the carrier's call id and never the carrier's name: "the carrier" for a live fax, "the
+ * sandbox" for a test (the hosted `describe_evidence`). */
 export function describeEvidence(job: Json): string {
   const evidence =
     job.evidence && typeof job.evidence === "object" && !Array.isArray(job.evidence)
       ? (job.evidence as Json)
       : null;
-  const by = evidence?.provider ? ` reported by ${String(evidence.provider)}` : " reported by the carrier";
+  const by = evidence?.provider === "sandbox" ? " reported by the sandbox" : " reported by the carrier";
   return (
     `Evidence: ${String(job.pages_sent)} of ${String(job.billable_pages)} page(s)${by}. ` +
     "It is what the carrier reported, not legal proof the recipient accepted it."
@@ -564,8 +669,6 @@ function evidencePaths(prefix: string, evidence: unknown): string[] {
   }
   return paths;
 }
-
-const dollars = (micro: number) => `$${(micro / 1_000_000).toFixed(3)}`;
 
 /** A hash of the whole customer schema as the server normalizes it: field names, types, descriptions and the
  * required list. A changed description is a different extraction (the hosted server's `schema_digest`). */
@@ -740,8 +843,8 @@ export function createServer(opts: ServerOptions = {}): McpServer {
             : {};
         const extraction =
           ocr.page_micro !== null && ocr.page_micro !== undefined
-            ? ` extract_fax_data costs ${String(ocr.page_micro)} micro a page, plus ` +
-              `${String(ocr.escalated_page_micro)} for a page read again, up to ${String(ocr.max_pages)} pages` +
+            ? ` extract_fax_data costs ${money(ocr.page_micro)} a page, plus ` +
+              `${money(ocr.escalated_page_micro)} for a page read again, up to ${String(ocr.max_pages)} pages` +
               (caps.environment === "test" ? " (free in test)." : ".")
             : "";
         const environment = String(caps.environment);
@@ -895,7 +998,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
         return {
           text:
             `Quote ${String(q.id)}: ${String(q.billable_pages)} billable page(s) (${String(q.cover_pages)} cover) ` +
-            `to ${String(q.to)} for ${String(q.amount_micro)} micro (${dollars(Number(q.amount_micro))}), ` +
+            `to ${String(q.to)} for ${money(q.amount_micro)}, ` +
             `${String(q.quality ?? "fine")} resolution, expires ${String(q.expires_at)}; ${describeQuotePath(q)}.` +
             `${livePriceNote(q)}${denied}`,
           data: { quote: q, policy },
@@ -938,8 +1041,8 @@ export function createServer(opts: ServerOptions = {}): McpServer {
             : `Fax ${String(job.id)} queued to ${String(job.to)}${how}`;
         return {
           text:
-            `${lead} (${String(job.billable_pages)} page(s), ` +
-            `${String(job.amount_micro)} micro held). Not delivered yet: poll get_fax_status.`,
+            `${lead} (${String(job.billable_pages)} page(s), ${dollars(job.amount_micro)} held as ` +
+            `${String(job.amount_micro)} micro). Not delivered yet: poll get_fax_status.`,
           data: { fax: faxOut(job, appUrl), idempotency_key: idem },
           untrusted: jobPaths(job, Boolean(client_reference)),
         };
@@ -968,10 +1071,40 @@ export function createServer(opts: ServerOptions = {}): McpServer {
         // the evidence is what the carrier reported (station ids, numbers, status text): data, and every
         // string in it is named so a client can mask each one
         const untrusted = [...jobPaths(job), ...attemptPaths(job, items)];
+        const text = describeJob(job) + (ENDED.has(String(job.state)) ? RECEIPT_POINTER : "");
+        return { text, data: { fax: job, attempts: items }, untrusted };
+      }),
+  );
+
+  dispatch.registerTool(
+    "get_fax_receipt",
+    {
+      outputSchema: outputSchema("get_fax_receipt"),
+      inputSchema: { fax_id: z.string() },
+    },
+    async ({ fax_id }) =>
+      run("get_fax_receipt", async (api) => {
+        const job = await api.request("GET", `/v1/faxes/${fax_id}`);
+        if (!ENDED.has(String(job.state))) {
+          return {
+            text:
+              `No receipt yet: fax ${String(job.id)} is ${String(job.state)}. Poll get_fax_status ` +
+              "until it is delivered, partial, failed or unknown, then call get_fax_receipt again.",
+            ok: false,
+            errorCode: "conflict",
+            details: { state: job.state },
+          };
+        }
+        const receipt = receiptOut(await api.request("GET", `/v1/faxes/${fax_id}/receipt`), job, appUrl);
+        const facts = { ...job, ...receipt, id: receipt.fax_job_id };
         return {
-          text: describeJob(job),
-          data: { fax: job, attempts: items },
-          untrusted,
+          text:
+            describeJob(facts) +
+            describeCharge(receipt, job.environment === "test") +
+            " The full receipt is in the receipt field." +
+            " A person opens it, with its PDF, at receipt_url.",
+          data: { receipt },
+          untrusted: receiptPaths(receipt),
         };
       }),
   );
@@ -986,9 +1119,13 @@ export function createServer(opts: ServerOptions = {}): McpServer {
         cursor: opt(),
         // A filter in the query string, where any character can travel: only the advertised length applies.
         idempotency_key: z.string().max(255).nullable().optional(),
+        // A creation time goes to GET /v1/faxes as typed. The API reads it, so a bad time or range is the
+        // API's own invalid_request, as from REST (the hosted `CreatedAt`).
+        created_after: opt(),
+        created_before: opt(),
       },
     },
-    async ({ state, limit, cursor, idempotency_key }) =>
+    async ({ state, limit, cursor, idempotency_key, created_after, created_before }) =>
       run("list_faxes", async (api) => {
         // The API finds the job a send created under that key.
         const page = await api.request("GET", "/v1/faxes", {
@@ -997,6 +1134,8 @@ export function createServer(opts: ServerOptions = {}): McpServer {
             limit: Math.max(1, Math.min(limit ?? 20, 100)),
             cursor,
             idempotency_key,
+            created_after,
+            created_before,
           },
         });
         const items = ((page.items as Json[]) ?? []).map((j) => faxOut(j, appUrl));
@@ -1023,17 +1162,32 @@ export function createServer(opts: ServerOptions = {}): McpServer {
     },
     async () =>
       run("get_fax_balance", async (api) => {
-        const b = await api.request("GET", "/v1/balance");
-        const testNote =
-          b.environment === "test"
-            ? " This is the test wallet: test credit, nothing real is sent or charged."
-            : "";
+        let b = await api.request("GET", "/v1/balance");
+        const test = b.environment === "test";
+        // The REST answer names the billing page in test too, where top-ups pay into the live wallet only:
+        // an agent gets no link to pass on (hosted, API 1.24.24).
+        if (test) b = { ...b, top_up_url: null };
+        const testNote = test ? ` This is test credit, so nothing real is sent or charged. ${TEST_CREDIT}` : "";
+        if (b.scope === "project") {
+          // a key bound to a project reads its project's budgets, never the wallet
+          const left = b.available_micro;
+          const room =
+            left !== null && left !== undefined
+              ? `${money(left)} left in the project's budgets`
+              : "no budget is set on this project";
+          return {
+            text: `Project ${String(b.project_id)}: ${room}, ${money(b.held_micro)} held.${testNote}`,
+            data: { balance: b },
+          };
+        }
+        const funds = test
+          ? testNote
+          : " You cannot add funds yourself." +
+            (topUpPointer(b.top_up_url) || " A person adds them in the dashboard, under Billing.");
         return {
           text:
-            `${String(b.environment)} wallet: ${String(b.available_micro)} micro available ` +
-            `(${usd(b.available_micro)}), ${String(b.held_micro)} micro held.${testNote}` +
-            " You cannot add funds." +
-            topUpPointer(b.top_up_url),
+            `${String(b.environment)} wallet: ${money(b.available_micro)} available, ` +
+            `${money(b.held_micro)} held.${funds}`,
           data: { balance: b },
         };
       }),
@@ -1090,7 +1244,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
         return {
           text:
             `Card payment order ${String(order.id)} is ${String(order.status)}: ` +
-            `${usd(order.amount_micro)} for ${String(order.document_pages)} page(s) to ` +
+            `${dollars(order.amount_micro)} for ${String(order.document_pages)} page(s) to ` +
             `${String(order.to)}. Nothing is sent or charged yet.${payLinkNote(order)}${confirm} Poll ` +
             `get_card_payment_status(order_id=${String(order.id)}).`,
           data: {
@@ -1164,8 +1318,8 @@ export function createServer(opts: ServerOptions = {}): McpServer {
           return {
             text:
               `Approval request ${String(req.id)} is ${String(req.status)} for ${String(bound.billable_pages)} ` +
-              `page(s) to ${String(bound.to)} (${String(bound.amount_micro)} micro). A human must decide; you cannot ` +
-              `approve it. It expires at ${String(req.expires_at)}. Poll get_review_status(review_request_id=` +
+              `page(s) to ${String(bound.to)} at ${money(bound.amount_micro ?? 0)}. A human must decide; you ` +
+              `cannot approve it. It expires at ${String(req.expires_at)}. Poll get_review_status(review_request_id=` +
               `${String(req.id)}) until it is approved, then send_approved_fax with approval_id=${String(req.id)}.` +
               (req.notified === false
                 ? " No mail went out this time (the same ask is already pending, or the daily mail cap is reached); it is in the dashboard."
@@ -1483,7 +1637,7 @@ Do it in this order and stop when a step refuses.
 2. quote_fax(document_id, to="${to}"): the exact price and the policy verdict: policy.decision (allow or deny, with the first failing rule) and policy.approval_required.
 3. If approval is required, call request_human_review(message, quote_id), then poll get_review_status(review_request_id) until it is approved and carries an approval_id. You cannot approve it yourself. When policy.decision is allow, the send goes as it is. A delegated policy allows it, or the API key is a test key.
 4. send_approved_fax(quote_id, approval_id?) with one idempotency_key. The answer is queued, never delivered.
-5. get_fax_status(fax_id) until the state is delivered, partial, failed or unknown. Only delivered with evidence counts as delivered. On partial or unknown do not send again: tell the person and let a human reconcile.
+5. get_fax_status(fax_id) until the state is delivered, partial, failed or unknown. Only delivered with evidence counts as delivered. On partial or unknown do not send again: tell the person and let a human reconcile. Then get_fax_receipt(fax_id) returns the receipt as data.
 With a test API key, all of this is a simulation. Nothing reaches the number, and the answers say so. Tell the person the same. If the wallet does not cover a live send, the refusal carries the link where a person adds funds. It names request_card_payment when one fax can be paid by card.`,
           },
         },

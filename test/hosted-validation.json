@@ -1,7 +1,7 @@
 {
   "source": "client-acceptance-mcp-2026-11-02b.md",
   "hosted_version": "1.5.2",
-  "notes": "Structured responses copied from the report. Validation isError=true is recorded in the detailed retests. Text content was redacted.",
+  "notes": "Structured responses copied from the report. Validation isError=true is recorded in the detailed retests. Text content was redacted. The not_found message follows the hosted NOT_FOUND_ANY since API 1.24.0.",
   "cases": [
     {
       "row": 6,
@@ -120,7 +120,7 @@
       },
       "structuredContent": {
         "ok": false,
-        "message": "No such id in your organization, or it was deleted.",
+        "message": "No such id in your organization, or it was deleted. An id made in another account, or in the other mode (test or live), is not found here.",
         "error_code": "not_found"
       }
     },
@@ -168,7 +168,7 @@
       },
       "structuredContent": {
         "ok": false,
-        "message": "No such id in your organization, or it was deleted.",
+        "message": "No such id in your organization, or it was deleted. An id made in another account, or in the other mode (test or live), is not found here.",
         "error_code": "not_found"
       }
     },
@@ -220,7 +220,7 @@
       },
       "structuredContent": {
         "ok": false,
-        "message": "No such id in your organization, or it was deleted.",
+        "message": "No such id in your organization, or it was deleted. An id made in another account, or in the other mode (test or live), is not found here.",
         "error_code": "not_found"
       }
     },
@@ -268,7 +268,7 @@
       },
       "structuredContent": {
         "ok": false,
-        "message": "No such id in your organization, or it was deleted.",
+        "message": "No such id in your organization, or it was deleted. An id made in another account, or in the other mode (test or live), is not found here.",
         "error_code": "not_found"
       }
     },
@@ -307,7 +307,7 @@
       },
       "structuredContent": {
         "ok": false,
-        "message": "No such id in your organization, or it was deleted.",
+        "message": "No such id in your organization, or it was deleted. An id made in another account, or in the other mode (test or live), is not found here.",
         "error_code": "not_found"
       }
     },
@@ -355,7 +355,7 @@
       },
       "structuredContent": {
         "ok": false,
-        "message": "No such id in your organization, or it was deleted.",
+        "message": "No such id in your organization, or it was deleted. An id made in another account, or in the other mode (test or live), is not found here.",
         "error_code": "not_found"
       }
     },
@@ -415,7 +415,7 @@
       },
       "structuredContent": {
         "ok": false,
-        "message": "No such id in your organization, or it was deleted.",
+        "message": "No such id in your organization, or it was deleted. An id made in another account, or in the other mode (test or live), is not found here.",
         "error_code": "not_found"
       }
     },
@@ -466,7 +466,7 @@
       },
       "structuredContent": {
         "ok": false,
-        "message": "No such id in your organization, or it was deleted.",
+        "message": "No such id in your organization, or it was deleted. An id made in another account, or in the other mode (test or live), is not found here.",
         "error_code": "not_found"
       }
     },
@@ -505,7 +505,7 @@
       },
       "structuredContent": {
         "ok": false,
-        "message": "No such id in your organization, or it was deleted.",
+        "message": "No such id in your organization, or it was deleted. An id made in another account, or in the other mode (test or live), is not found here.",
         "error_code": "not_found"
       }
     },
@@ -553,7 +553,7 @@
       },
       "structuredContent": {
         "ok": false,
-        "message": "No such id in your organization, or it was deleted.",
+        "message": "No such id in your organization, or it was deleted. An id made in another account, or in the other mode (test or live), is not found here.",
         "error_code": "not_found"
       }
     },
@@ -613,7 +613,7 @@
       },
       "structuredContent": {
         "ok": false,
-        "message": "No such id in your organization, or it was deleted.",
+        "message": "No such id in your organization, or it was deleted. An id made in another account, or in the other mode (test or live), is not found here.",
         "error_code": "not_found"
       }
     },
@@ -661,7 +661,7 @@
       },
       "structuredContent": {
         "ok": false,
-        "message": "No such id in your organization, or it was deleted.",
+        "message": "No such id in your organization, or it was deleted. An id made in another account, or in the other mode (test or live), is not found here.",
         "error_code": "not_found"
       }
     },
@@ -697,7 +697,7 @@
       },
       "structuredContent": {
         "ok": false,
-        "message": "No such id in your organization, or it was deleted.",
+        "message": "No such id in your organization, or it was deleted. An id made in another account, or in the other mode (test or live), is not found here.",
         "error_code": "not_found"
       }
     }

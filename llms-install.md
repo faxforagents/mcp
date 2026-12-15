@@ -88,14 +88,14 @@ client's MCP configuration file.
 ## Verify the installation
 
 1. Restart the MCP client, or reload its MCP servers.
-2. Confirm the `faxforagents` server shows as connected and lists 17 tools. Clients that show resources
+2. Confirm the `faxforagents` server shows as connected and lists 18 tools. Clients that show resources
    and prompts list the guide (`faxforagents://guide` and one resource per section) and the prompts
    `send_a_fax` and `handle_received_fax`.
 3. Call `get_fax_capabilities`. It reports the environment (`test` for a test key), the routes and the
    scopes of the key.
 4. Ask something like "Send a one page test fax to +15550000001". The agent should call
    `prepare_fax`, `quote_fax`, `send_approved_fax` and then `get_fax_status` until the state is
-   `delivered` with evidence.
+   `delivered` with evidence. `get_fax_receipt` then returns the receipt.
 
 ## Available tools
 
@@ -110,6 +110,7 @@ Version 0.4.0 renames `get_document` to `get_fax_document` with no alias. Refres
 | `quote_fax` | Price one prepared document for one fax destination. | `fax:quote` |
 | `send_approved_fax` | Queue one quoted outbound fax for delivery. | `fax:send` |
 | `get_fax_status` | Read one outbound fax's delivery state and attempts. | `fax:read` |
+| `get_fax_receipt` | Read the receipt of one outbound fax that has ended. | `fax:read` |
 | `list_faxes` | List outbound faxes your organization sent, newest first. | `fax:read` |
 | `get_fax_balance` | Read available and held wallet funds in the credential's environment. | `billing:read` |
 | `cancel_fax` | Request cancellation of one outbound fax. | `fax:cancel` |

@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.6.0 (2026-12-15)
+
+One new tool, 18 in all. `get_fax_receipt` reads the receipt of an outbound fax that has ended, as data.
+It holds the pages, the document's sha256, the amounts, every attempt and the carrier's evidence, with `receipt_url` for a person.
+Before the fax ends it answers `conflict` with `details.state`. It is read-only with scope `fax:read` and sits right after `get_fax_status`.
+A fax paid by card states the order's figures, without the card or the payer. The carrier's reference, the transmitted file's hash and the seller's mail address stay on the REST API.
+`get_fax_status` names `get_fax_receipt` once a fax has ended. The `send_a_fax` prompt names it as the last step.
+
+Every `*_micro` field of every result, refusal details included, has a `*_usd` twin right after it.
+It is the exact amount in dollars as a string, written from the integer: 39000 is `"0.039"` and 1 is `"0.000001"`.
+The output schemas declare each twin. The prose leads with dollars, as in "$0.039 (39000 micro)", where it rounded before.
+
+`get_fax_balance` on a test wallet says test credit can't be bought and gives no top-up link. `top_up_url` is null there.
+A live wallet says the agent can't add funds itself and gives the person the link. An API key that belongs to one project reads that project's budgets.
+An `insufficient_balance` refusal says what was needed in dollars. On the test wallet it names no link and drops `details.top_up_url`.
+`list_faxes` takes `created_after` and `created_before`, sent to the API as typed.
+A `not_found` answer says an id made in another account or mode is not found here. It also names `quote_id` and `approval_id`.
+The evidence sentence says "reported by the carrier", or "reported by the sandbox" for a test fax, and never a carrier's name.
+
+The tool list was taken from the hosted server's `tools/list` on 2026-12-15, when it reported version 1.24.24.
+It equals the definitions `scripts/import-hosted.py` imported from the product source at v1.24.24.
+`test/output-allowlist.mjs` follows the hosted allow-list at v1.24.24, with the receipt and every dollar twin.
+The truthcheck accepts the extraction prices, $0.01 a page and $0.04 more for a page read again. The guide now states them in dollars.
+
 ## 0.5.10 (2026-11-28)
 
 The stdio server follows the hosted server at API 1.22.0.

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Protocol smoke test. Drives the built server over stdio as an MCP client would and asserts the
- * handshake, the 17 tools, the no-key path, the guide resources and the two prompts. Runs WITHOUT a key
+ * handshake, the 18 tools, the no-key path, the guide resources and the two prompts. Runs WITHOUT a key
  * on purpose: that path is what every new user and every indexer hits first, and it has to degrade to
  * a message. Provenance: livetennisapi-mcp test/protocol.mjs (2026-10-28).
  */
@@ -16,6 +16,7 @@ const EXPECTED_TOOLS = [
   "quote_fax",
   "send_approved_fax",
   "get_fax_status",
+  "get_fax_receipt",
   "list_faxes",
   "get_fax_balance",
   "cancel_fax",
@@ -192,8 +193,8 @@ for (const cap of ["tools", "resources", "prompts"]) {
 const tools = reply(2)?.result?.tools;
 if (!Array.isArray(tools)) fail("no tools/list result");
 const names = tools.map((t) => t.name);
-if (names.length !== 17)
-  fail(`expected 17 tools, got ${names.length}: ${names.join(", ")}`);
+if (names.length !== 18)
+  fail(`expected 18 tools, got ${names.length}: ${names.join(", ")}`);
 if (names.join() !== EXPECTED_TOOLS.join())
   fail(`tool names or order differ: ${names.join(", ")}`);
 for (const t of tools) {

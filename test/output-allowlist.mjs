@@ -2,7 +2,7 @@
 /**
  * The MCP output allow-list, as the hosted server holds it since API 1.21.11.
  *
- * ALLOWED, ENVELOPE and DETAILS are copied from fax-for-agents tests/e2e/mcp_output.py at v1.21.12. They
+ * ALLOWED, ENVELOPE and DETAILS are copied from fax-for-agents tests/e2e/mcp_output.py at v1.24.24. They
  * are never imported across repos. They list every path every tool can return. A path is the names
  * joined by dots. [] is an item of a list, and * is any one entry of a map, such as a route of the price card.
  *
@@ -18,20 +18,22 @@ import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 
-// The hosted allow-list (tests/e2e/mcp_output.py at v1.21.12).
+// The hosted allow-list (tests/e2e/mcp_output.py at v1.24.24).
 
 const ENVELOPE = new Set(['ok', 'message', 'error_code', 'details', 'untrusted', 'untrusted[]']);
 const DETAILS = new Set([
   'details.field', 'details.fields', 'details.fields[]', 'details.scope', 'details.state',
   'details.status', 'details.reason', 'details.quote_id', 'details.fax_job_id',
-  'details.one_time_order_id', 'details.available_micro', 'details.needed_micro', 'details.pages',
+  'details.one_time_order_id', 'details.available_micro', 'details.available_usd',
+  'details.needed_micro', 'details.needed_usd', 'details.pages',
   'details.document_pages', 'details.max_document_pages', 'details.max_pages',
   'details.max_upload_bytes', 'details.formats', 'details.formats[]', 'details.format',
   'details.codepoint', 'details.name', 'details.environment', 'details.top_up_url',
   'details.aup_url',
-  'details.one_time_offer', 'details.one_time_offer.amount_micro', 'details.one_time_offer.currency',
-  'details.one_time_offer.document_pages', 'details.one_time_offer.included_pages',
-  'details.one_time_offer.extra_page_micro', 'details.one_time_offer.max_document_pages',
+  'details.one_time_offer', 'details.one_time_offer.amount_micro', 'details.one_time_offer.amount_usd',
+  'details.one_time_offer.currency', 'details.one_time_offer.document_pages',
+  'details.one_time_offer.included_pages', 'details.one_time_offer.extra_page_micro',
+  'details.one_time_offer.extra_page_usd', 'details.one_time_offer.max_document_pages',
   'details.one_time_offer.approval_id',
   'details.policy', 'details.policy.decision', 'details.policy.rule', 'details.policy.reason',
   'details[]', 'details[].loc', 'details[].loc[]', 'details[].msg',
@@ -44,11 +46,19 @@ const EVIDENCE =
 const FAX =
   'id environment state failure_code to from route route_paused document_id quote_id approval_id ' +
   'one_time_order_id billable_pages cover_pages pages_sent quality sender_name client_reference ' +
-  'delete_after_send amount_micro captured_micro currency attempt_count created_at completed_at evidence ' +
-  'receipt_url';
+  'delete_after_send amount_micro amount_usd captured_micro captured_usd currency attempt_count created_at ' +
+  'completed_at evidence receipt_url';
 const ATTEMPT = 'attempt_number status pages_sent failure_code evidence';
 const COVER = 'to_name from_name from_email subject message';
 const FIELD = 'name value confidence pages pages[] abstained note';
+const RECEIPT =
+  'fax_job_id environment state failure_code to from sender_name document_sha256 ' +
+  'billable_pages cover_pages pages_sent amount_micro amount_usd captured_micro captured_usd currency ' +
+  'created_at completed_at evidence attempts note generated_at seller one_time receipt_url';
+const RECEIPT_ORDER =
+  'order_id status amount_micro amount_usd captured_micro captured_usd refunded_micro refunded_usd ' +
+  'document_pages authorized_at settled_at failure_code price price.flat_micro price.flat_usd ' +
+  'price.included_pages price.extra_page_micro price.extra_page_usd';
 
 const faxPaths = (prefix) => [...object(prefix, FAX), ...object(`${prefix}.evidence`, EVIDENCE).slice(1)];
 const attemptPaths = (prefix) => [
@@ -57,14 +67,17 @@ const attemptPaths = (prefix) => [
 
 const ORDER =
   'id status next environment email_verified aup_accepted sender_name to route cover document_pages ' +
-  'document_id delete_after_send document_deleted price amount_micro captured_micro refunded_micro ' +
-  'checkout_expires_at confirm_deadline_at quote_id fax_job_id failure_code';
-const PRICE = 'price_version currency flat_micro included_pages extra_page_micro cover_included';
+  'document_id delete_after_send document_deleted price amount_micro amount_usd captured_micro ' +
+  'captured_usd refunded_micro refunded_usd checkout_expires_at confirm_deadline_at quote_id fax_job_id ' +
+  'failure_code';
+const PRICE = 'price_version currency flat_micro flat_usd included_pages extra_page_micro extra_page_usd cover_included';
 const REVIEW =
   'id kind status quote_id fax_job_id bound document message reason consumed_by_job_id expires_at notified ' +
   'decided_by_person';
-const BOUND = 'quote_id document_id document_sha256 to from amount_micro currency billable_pages expires_at';
-const INBOX = 'id environment from to pages status media_status partial_content document_id received_at amount_micro';
+const BOUND = 'quote_id document_id document_sha256 to from amount_micro amount_usd currency billable_pages expires_at';
+const INBOX =
+  'id environment from to pages status media_status partial_content document_id received_at amount_micro ' +
+  'amount_usd';
 const DOCUMENT =
   'id environment status source filename content_type size_bytes sha256 page_count render_status ' +
   'render_reason validation validation.warnings validation.warnings[] validation.warnings[].code ' +
@@ -74,6 +87,13 @@ const orderPaths = () => [
   ...object('one_time_send', ORDER),
   ...object('one_time_send.cover', COVER).slice(1),
   ...object('one_time_send.price', PRICE).slice(1),
+];
+const receiptPaths = () => [
+  ...object('receipt', RECEIPT),
+  ...object('receipt.evidence', EVIDENCE).slice(1),
+  ...attemptPaths('receipt.attempts').slice(1),
+  ...object('receipt.seller', 'name address product').slice(1),
+  ...object('receipt.one_time', RECEIPT_ORDER).slice(1),
 ];
 const reviewPaths = () => [
   ...object('review_request', REVIEW),
@@ -89,8 +109,9 @@ const ALLOWED = {
       'environment send receive numbers routes routes[] formats formats[] max_pages ' +
         'max_upload_bytes price_version rates scopes scopes[] default_scopes ' +
         'default_scopes[] admin_scopes admin_scopes[] approvals extraction extraction_pricing ' +
-        'extraction_pricing.currency extraction_pricing.page_micro ' +
-        'extraction_pricing.escalated_page_micro extraction_pricing.max_pages limits ' +
+        'extraction_pricing.currency extraction_pricing.page_micro extraction_pricing.page_usd ' +
+        'extraction_pricing.escalated_page_micro extraction_pricing.escalated_page_usd ' +
+        'extraction_pricing.max_pages limits ' +
         'limits.requests_per_minute limits.quote_ttl_s limits.download_url_ttl_s ' +
         'limits.max_html_bytes one_time one_time.enabled one_time.published one_time.routes ' +
         'one_time.routes[] one_time.max_document_pages',
@@ -99,18 +120,23 @@ const ALLOWED = {
       'capabilities.rates',
       'price_version rates_version effective_from currency unit routes routes.* ' +
         'routes.*.label routes.*.countries routes.*.countries[] routes.*.prefixes ' +
-        'routes.*.prefixes[] routes.*.send_per_page_micro routes.*.receive_per_page_micro ' +
-        'routes.*.number_monthly_micro international international.* international.*.label ' +
-        'international.*.country international.*.prefixes international.*.prefixes[] ' +
-        'international.*.send_per_page_micro international.*.receive_per_page_micro ' +
-        'international.*.number_monthly_micro excluded excluded.* excluded.*.prefixes ' +
+        'routes.*.prefixes[] routes.*.send_per_page_micro routes.*.send_per_page_usd ' +
+        'routes.*.receive_per_page_micro routes.*.receive_per_page_usd ' +
+        'routes.*.number_monthly_micro routes.*.number_monthly_usd international international.* ' +
+        'international.*.label international.*.country international.*.prefixes ' +
+        'international.*.prefixes[] international.*.send_per_page_micro ' +
+        'international.*.send_per_page_usd international.*.receive_per_page_micro ' +
+        'international.*.receive_per_page_usd international.*.number_monthly_micro ' +
+        'international.*.number_monthly_usd excluded excluded.* excluded.*.prefixes ' +
         'excluded.*.prefixes[] excluded.*.reason sandbox sandbox.send_per_page_micro ' +
-        'sandbox.receive_per_page_micro sandbox.number_monthly_micro changes ' +
+        'sandbox.send_per_page_usd sandbox.receive_per_page_micro sandbox.receive_per_page_usd ' +
+        'sandbox.number_monthly_micro sandbox.number_monthly_usd changes ' +
         'changes.price_version changes.from_version changes.effective_from changes.routes ' +
-        'changes.routes.* changes.routes.*.label changes.routes.*.was_micro ' +
-        'changes.routes.*.now_micro one_time one_time.max_document_pages one_time.routes ' +
-        'one_time.routes.* one_time.routes.*.flat_micro one_time.routes.*.included_pages ' +
-        'one_time.routes.*.extra_page_micro one_time.routes.*.cover_included',
+        'changes.routes.* changes.routes.*.label changes.routes.*.was_micro changes.routes.*.was_usd ' +
+        'changes.routes.*.now_micro changes.routes.*.now_usd one_time one_time.max_document_pages ' +
+        'one_time.routes one_time.routes.* one_time.routes.*.flat_micro one_time.routes.*.flat_usd ' +
+        'one_time.routes.*.included_pages one_time.routes.*.extra_page_micro ' +
+        'one_time.routes.*.extra_page_usd one_time.routes.*.cover_included',
     ).slice(1),
     ...object('me', 'environment scopes scopes[]'),
   ]),
@@ -128,7 +154,8 @@ const ALLOWED = {
       'quote',
       'id environment document_id document_sha256 document_pages to from route route_label ' +
         'route_paused quality sender_name cover cover_pages billable_pages per_page_micro ' +
-        'amount_micro live_amount_micro currency price_version pricing delete_after_send ' +
+        'per_page_usd amount_micro amount_usd live_amount_micro live_amount_usd currency ' +
+        'price_version pricing delete_after_send ' +
         'authorization_required warnings warnings[] warnings[].code warnings[].message expires_at ' +
         'expired',
     ),
@@ -137,8 +164,11 @@ const ALLOWED = {
   ]),
   send_approved_fax: new Set([...faxPaths('fax'), 'idempotency_key']),
   get_fax_status: new Set([...faxPaths('fax'), ...attemptPaths('attempts')]),
+  get_fax_receipt: new Set(receiptPaths()),
   list_faxes: new Set(['items', ...faxPaths('items[]'), 'next_cursor']),
-  get_fax_balance: new Set(object('balance', 'environment currency available_micro held_micro held_jobs top_up_url')),
+  get_fax_balance: new Set(
+    object('balance', 'environment currency available_micro available_usd held_micro held_usd held_jobs top_up_url'),
+  ),
   cancel_fax: new Set(faxPaths('fax')),
   request_card_payment: new Set([...orderPaths(), 'status_url', 'idempotency_key']),
   get_card_payment_status: new Set([...orderPaths(), 'status_url', ...faxPaths('fax'), ...attemptPaths('attempts')]),
@@ -155,7 +185,7 @@ const ALLOWED = {
     ...object(
       'extraction',
       'id status pages_requested pages_processed pages_escalated document_pages truncated ' +
-        'confidence price_micro error_code text fields fields[] warnings warnings[]',
+        'confidence price_micro price_usd error_code text fields fields[] warnings warnings[]',
     ),
     ...object('extraction.fields[]', FIELD).slice(1),
   ]),
@@ -244,6 +274,14 @@ const FAX_JOB = rest('FaxJob', {
   id: IDS.fax, state: 'delivered', environment: 'live', to: '+12025550123', evidence: model('Evidence'),
   provider: 'carrier', one_time: { order_id: IDS.order, email: CANARY, card: { brand: CANARY, last4: CANARY } },
 });
+// The REST receipt: the carrier's name and reference, the transmitted file's hash and the seller's mail
+// address are on it, and none reaches an agent. The order of a card fax carries its card and payer.
+const RECEIPT_ROW = rest('Receipt', {
+  fax_job_id: IDS.fax, state: 'delivered', provider: 'carrier', provider_ref: CANARY, transmitted_sha256: CANARY,
+  evidence: model('Evidence'), attempts: [rest('Attempt', { error: CANARY, id: 'att_' + '8'.repeat(32) })],
+  seller: { ...model('Seller'), email: CANARY },
+  one_time: { ...model('ReceiptCardOrder'), order_id: IDS.order, status: 'captured', card: { brand: CANARY, last4: CANARY }, email: CANARY },
+});
 const ATTEMPT_ROW = rest('Attempt', { error: CANARY, started_at: CANARY, finished_at: CANARY, id: 'att_' + '8'.repeat(32) });
 const QUOTE = rest('Quote', {
   id: IDS.quote, document_id: IDS.document, environment: 'live', authorization_required: false,
@@ -285,6 +323,7 @@ const ROUTES = [
   ['POST', /^\/v1\/faxes$/, FAX_JOB],
   ['POST', /^\/v1\/faxes\/fax_\w+\/cancel$/, FAX_JOB],
   ['GET', /^\/v1\/faxes\/fax_\w+\/attempts$/, { items: [ATTEMPT_ROW] }],
+  ['GET', /^\/v1\/faxes\/fax_\w+\/receipt$/, RECEIPT_ROW],
   ['GET', /^\/v1\/faxes\/fax_\w+$/, FAX_JOB],
   ['GET', /^\/v1\/faxes$/, { items: [FAX_JOB], next_cursor: IDS.fax }],
   ['GET', /^\/v1\/balance$/, model('Balance')],
@@ -305,6 +344,7 @@ const CALLS = [
   ['quote_fax', { document_id: IDS.document, to: '+12025550123' }],
   ['send_approved_fax', { quote_id: IDS.quote }],
   ['get_fax_status', { fax_id: IDS.fax }],
+  ['get_fax_receipt', { fax_id: IDS.fax }],
   ['list_faxes', {}],
   ['get_fax_balance', {}],
   ['cancel_fax', { fax_id: IDS.fax }],
@@ -423,6 +463,12 @@ const status = results[CALLS.findIndex(([t]) => t === 'get_card_payment_status')
 if (status?.fax && ('one_time' in status.fax || !status.fax.one_time_order_id)) failures.push('get_card_payment_status: fax.one_time reached the client');
 if (status?.fax?.receipt_url !== `${DASHBOARD}/app/faxes/${IDS.fax}#receipt`) failures.push(`get_card_payment_status: receipt_url is ${status?.fax?.receipt_url}`);
 
+// The receipt names the job's environment and the dashboard page, and every amount has its exact dollar
+// twin, written from the integer: the model's example amount is 1 micro.
+const receipt = results[CALLS.findIndex(([t]) => t === 'get_fax_receipt')]?.structuredContent?.receipt;
+if (receipt?.receipt_url !== `${DASHBOARD}/app/faxes/${IDS.fax}#receipt` || receipt?.environment !== 'live') failures.push(`get_fax_receipt: ${JSON.stringify(receipt)?.slice(0, 300)}`);
+if (receipt?.amount_usd !== '0.000001' || receipt?.one_time?.captured_usd !== '0.000001' || receipt?.one_time?.price?.flat_usd !== '0.000001') failures.push(`get_fax_receipt dollars: ${JSON.stringify(receipt?.one_time)}`);
+
 // A refusal keeps only the details that say what to fix.
 const [broke, invalid] = results.slice(CALLS.length);
 const bd = broke?.structuredContent;
@@ -444,7 +490,7 @@ const walkSchema = (node, where) => {
   if ('properties' in node && node.additionalProperties !== false) failures.push(`${where}: an output schema object allows other keys`);
   for (const [key, child] of Object.entries(node)) walkSchema(child, `${where}.${key}`);
 };
-if (tools.length !== 17) failures.push(`tools/list returned ${tools.length} tools`);
+if (tools.length !== 18) failures.push(`tools/list returned ${tools.length} tools`);
 for (const tool of tools) walkSchema(tool.outputSchema, tool.name);
 
 api.close();

@@ -6,7 +6,9 @@
 # The price card (price_version launch-v4, effective 2026-11-27): $0.039 per page sent, $0.019 per page
 # received, $2 per number per month, $19 per month workspace. A page received on a number in Germany or
 # Sweden is $0.025, in the United Kingdom $0.023. $5.00 is the auto-send default per fax
-# for connected apps (API 1.10.1, the guide names it). Any other dollar amount in copy is stale
+# for connected apps (API 1.10.1, the guide names it). Reading a received page costs $0.01, and $0.04 more
+# for a page the stronger model reads again (the pricing page and the guide's ocr section, API 1.24.24
+# states them in dollars). Any other dollar amount in copy is stale
 # or invented. Claims the product does not make: HIPAA, "the first", "cheapest". Competitors are never
 # named. CHANGELOG.md is exempt from the price rule (dated entries quote the card as it stood).
 # One fax by card (published 2026-11-11): $2.49 for up to 5 pages to a US or Canadian number, cover
@@ -27,10 +29,10 @@ flag() {
 prices=$(printf '%s\n' "$FILES" | grep -vE '^test/' | xargs grep -noE '\$[0-9][0-9,]*(\.[0-9]+)?.?' 2>/dev/null \
     | grep -vE '\$[0-9]+[")}]$' \
     | sed -E 's/([0-9])[^0-9]$/\1/' \
-    | grep -vE ':\$(0\.039|0\.019|0\.025|0\.023|2|2\.00|19|19\.00|2\.49|0\.49|5\.00)$' || true)
+    | grep -vE ':\$(0\.039|0\.019|0\.025|0\.023|0\.01|0\.04|2|2\.00|19|19\.00|2\.49|0\.49|5\.00)$' || true)
 if [ -n "$prices" ]; then
     printf '%s\n' "$prices" >&2
-    flag "a dollar amount that is not on the price card (0.039, 0.019, 0.025, 0.023, 2, 19, and 2.49, 0.49 for one fax by card)"
+    flag "a dollar amount that is not on the price card (0.039, 0.019, 0.025, 0.023, 0.01, 0.04, 2, 19, and 2.49, 0.49 for one fax by card)"
 fi
 
 # 2) Claims the product does not make.
