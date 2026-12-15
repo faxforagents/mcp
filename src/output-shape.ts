@@ -5,6 +5,10 @@
  * The cut comes before the result is built. So a field the REST API adds reaches no client until the
  * hosted schemas declare it and scripts/import-hosted.py copies them here. A refusal's details keep only
  * what says what to fix. test/output-allowlist.mjs pins every path with a copy of the hosted list.
+ *
+ * Since API 1.24.24 every integer money field has a twin with the same amount in dollars as an exact
+ * decimal string: `amount_micro: 39000` comes with `amount_usd: "0.039"` (the hosted `with_usd`). The
+ * integers stay the amounts of record. The REST API has no `*_usd` field.
  */
 
 import { resolve } from './output-schema.js';
@@ -67,8 +71,8 @@ function shape(schema: JsonSchema, root: JsonSchema, value: unknown): unknown {
   return out;
 }
 
-/** One tool's data cut to its output schema. A field the schema does not declare is dropped. So is an
- * envelope field, which the result sets itself. */
+/** One tool's data cut to its output schema, every amount with its dollar twin (`withUsd`). A field the
+ * schema does not declare is dropped. So is an envelope field, which the result sets itself. */
 export function shapeData(tool: string, data: Json | undefined): Json | undefined {
   if (!data) return data;
   const schema = TOOLS[tool];
@@ -77,7 +81,7 @@ export function shapeData(tool: string, data: Json | undefined): Json | undefine
   const out: Json = {};
   for (const [key, value] of Object.entries(data)) {
     if (ENVELOPE.has(key) || !Object.hasOwn(props, key)) continue;
-    out[key] = shape(props[key]!, schema, value);
+    out[key] = withUsd(shape(props[key]!, schema, value));
   }
   return out;
 }
@@ -103,7 +107,9 @@ export const DETAIL_KEYS: Readonly<Record<string, ReadonlySet<string> | null>> =
   fax_job_id: null,
   one_time_order_id: null,
   available_micro: null,
+  available_usd: null,
   needed_micro: null,
+  needed_usd: null,
   pages: null,
   document_pages: null,
   max_document_pages: null,
@@ -117,8 +123,8 @@ export const DETAIL_KEYS: Readonly<Record<string, ReadonlySet<string> | null>> =
   top_up_url: null,
   aup_url: null,
   one_time_offer: new Set([
-    'amount_micro', 'currency', 'document_pages', 'included_pages', 'extra_page_micro', 'max_document_pages',
-    'approval_id',
+    'amount_micro', 'amount_usd', 'currency', 'document_pages', 'included_pages', 'extra_page_micro',
+    'extra_page_usd', 'max_document_pages', 'approval_id',
   ]),
   policy: new Set(['decision', 'rule', 'reason']),
 };
@@ -126,7 +132,8 @@ export const DETAIL_KEYS: Readonly<Record<string, ReadonlySet<string> | null>> =
 /** What a validation error keeps of each item: where and what. */
 const VALIDATION_KEYS = new Set(['loc', 'msg']);
 
-/** A refusal's details cut to `DETAIL_KEYS`, or null when nothing is left (the hosted `shape_details`). */
+/** A refusal's details cut to `DETAIL_KEYS`, every amount with its dollar twin (`withUsd`), or null when
+ * nothing is left (the hosted `shape_details`). */
 export function shapeDetails(details: unknown): unknown {
   if (Array.isArray(details)) {
     const kept = details
@@ -145,5 +152,39 @@ export function shapeDetails(details: unknown): unknown {
       out[key] = Object.fromEntries(Object.entries(value).filter(([k]) => inner.has(k)));
     }
   }
-  return Object.keys(out).length ? out : null;
+  return Object.keys(out).length ? withUsd(out) : null;
+}
+
+/** The suffix of an integer money field and of its dollar twin (the hosted `MICRO` and `USD`). */
+const MICRO = '_micro';
+const USD = '_usd';
+
+/** Integer micro-USD as exact dollars: two decimals, more only when the amount has them, so no micro-unit
+ * is rounded away. 39000 is "0.039", 1 is "0.000001", 2490000 is "2.49". Integers only, never a float on
+ * the way (the hosted `billing.statement.usd`). */
+export function usdString(micro: number): string {
+  const n = Math.trunc(micro);
+  const sign = n < 0 ? '-' : '';
+  const abs = Math.abs(n);
+  const whole = Math.floor(abs / 1_000_000);
+  const digits = String(abs % 1_000_000).padStart(6, '0').replace(/0+$/, '');
+  return `${sign}${whole}.${digits.padEnd(2, '0')}`;
+}
+
+/** `value` with the dollar twin of every integer money field, at every level: after `amount_micro: 39000`
+ * comes `amount_usd: "0.039"`. A twin is always written from its integer, never taken from the input. A
+ * money field that is null, or not an integer, has a null twin (the hosted `with_usd`). */
+export function withUsd(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withUsd);
+  if (!isObject(value)) return value;
+  const out: Json = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (key.endsWith(USD) && Object.hasOwn(value, key.slice(0, -USD.length) + MICRO)) continue;
+    out[key] = withUsd(item);
+    if (key.endsWith(MICRO)) {
+      const exact = typeof item === 'number' && Number.isInteger(item);
+      out[key.slice(0, -MICRO.length) + USD] = exact ? usdString(item) : null;
+    }
+  }
+  return out;
 }

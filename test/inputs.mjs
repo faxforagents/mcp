@@ -60,7 +60,7 @@ if (!init?.result) {
 }
 child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
 const tools = (await request('tools/list', {}))?.result?.tools ?? [];
-if (tools.length !== 17) failures.push(`expected 17 tools, got ${tools.length}`);
+if (tools.length !== 18) failures.push(`expected 18 tools, got ${tools.length}`);
 
 const TRY_AGAIN = 'Correct the argument and try again.';
 // A value no schema of that type accepts.

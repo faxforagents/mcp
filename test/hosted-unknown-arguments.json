@@ -1,5 +1,5 @@
 {
-  "captured_at": "2026-11-28",
+  "captured_at": "2026-12-15",
   "source": "Local Python source: src/faxforagents/mcp/validation.py unknown_arguments (no hosted request)",
   "source_sha256": "d5e2c41d9abc3275040a42bf070abb9eaef132fce85933542a59041ba904cd9a",
   "cases": [
@@ -150,12 +150,14 @@
       "refusal": {
         "ok": false,
         "error_code": "invalid_input",
-        "message": "This tool does not take the argument status (did you mean state?). It takes: cursor, idempotency_key, limit, state. Nothing was done. Correct the argument and try again.",
+        "message": "This tool does not take the argument status (did you mean state?). It takes: created_after, created_before, cursor, idempotency_key, limit, state. Nothing was done. Correct the argument and try again.",
         "details": {
           "unknown_arguments": [
             "status"
           ],
           "accepted_arguments": [
+            "created_after",
+            "created_before",
             "cursor",
             "idempotency_key",
             "limit",
@@ -172,12 +174,14 @@
       "refusal": {
         "ok": false,
         "error_code": "invalid_input",
-        "message": "This tool does not take the argument Limit (did you mean limit?). It takes: cursor, idempotency_key, limit, state. Nothing was done. Correct the argument and try again.",
+        "message": "This tool does not take the argument Limit (did you mean limit?). It takes: created_after, created_before, cursor, idempotency_key, limit, state. Nothing was done. Correct the argument and try again.",
         "details": {
           "unknown_arguments": [
             "Limit"
           ],
           "accepted_arguments": [
+            "created_after",
+            "created_before",
             "cursor",
             "idempotency_key",
             "limit",
@@ -195,12 +199,14 @@
       "refusal": {
         "ok": false,
         "error_code": "invalid_input",
-        "message": "This tool does not take the argument status (did you mean state?). It takes: cursor, idempotency_key, limit, state. Nothing was done. Correct the argument and try again.",
+        "message": "This tool does not take the argument status (did you mean state?). It takes: created_after, created_before, cursor, idempotency_key, limit, state. Nothing was done. Correct the argument and try again.",
         "details": {
           "unknown_arguments": [
             "status"
           ],
           "accepted_arguments": [
+            "created_after",
+            "created_before",
             "cursor",
             "idempotency_key",
             "limit",
@@ -321,6 +327,25 @@
         "toolCallId": "t"
       },
       "refusal": null
+    },
+    {
+      "name": "get_fax_receipt",
+      "arguments": {
+        "id": "fax_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "refusal": {
+        "ok": false,
+        "error_code": "invalid_input",
+        "message": "This tool does not take the argument id (did you mean fax_id?). It takes: fax_id. Nothing was done. Correct the argument and try again.",
+        "details": {
+          "unknown_arguments": [
+            "id"
+          ],
+          "accepted_arguments": [
+            "fax_id"
+          ]
+        }
+      }
     },
     {
       "name": "prepare_fax",

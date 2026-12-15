@@ -97,7 +97,7 @@ try {
   assert.match(decimal.result.structuredContent.message, /limit requires a value of type integer/);
   // An argument a tool does not declare: the hosted source's answer, word for word, and no REST call.
   // The one case with only the names a workflow client adds passes its arguments and reaches REST.
-  assert.equal(unknownCases.length, 20);
+  assert.equal(unknownCases.length, 21);
   for (const fixture of unknownCases) {
     const before = seen.length;
     const response = await request('tools/call', { name: fixture.name, arguments: fixture.arguments });
