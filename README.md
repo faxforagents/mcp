@@ -26,6 +26,7 @@
   <a href="https://nodejs.org"><img src="https://img.shields.io/badge/node-20%2B-339933" alt="Node 20+"></a>
   <a href="https://faxforagents.com/mcp/"><img src="https://img.shields.io/badge/MCP-18%20tools-6b4fbb" alt="MCP"></a>
   <a href="https://lobehub.com/mcp/faxforagents-mcp"><img src="https://lobehub.com/badge/mcp/faxforagents-mcp" alt="LobeHub"></a>
+  <a href="https://glama.ai/mcp/servers/faxforagents/mcp"><img src="https://glama.ai/mcp/servers/faxforagents/mcp/badges/score.svg" alt="faxforagents/mcp MCP server"></a>
 </p>
 
 [Fax for Agents](https://faxforagents.com) is a fax API, a hosted MCP server and SDKs built so AI agents can send and receive
